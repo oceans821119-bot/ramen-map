@@ -7,6 +7,8 @@
 <meta name="apple-mobile-web-app-title" content="ラーメン巡り">
 <meta name="theme-color" content="#1f2a44">
 <title>ラーメン巡りマップ</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <style>
 :root{
   --bg:#eef0f3;--surface:#ffffff;--text:#1b1f2a;--muted:#6b7282;--line:#d9dde4;
@@ -63,7 +65,18 @@ main{flex:1;position:relative;min-height:0}
 .view[hidden]{display:none}
 
 /* 地図 */
-#map{width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
+#map{position:absolute;inset:0;z-index:0;background:var(--bg)}
+.ctrls,.pick{z-index:500}
+.pick[hidden]{display:none}
+.mk{position:absolute;left:0;top:0;width:0;height:0}
+.mk.dim{opacity:.3}
+.mkb{position:absolute;left:-15px;top:-38px;width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);
+  background:var(--chili);border:2.5px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
+.mk.v .mkb{background:var(--nori)}
+.mkb span{transform:rotate(45deg);color:#fff;font-weight:800;font-size:14px;line-height:1}
+.mkl{position:absolute;top:4px;left:0;transform:translateX(-50%);white-space:nowrap;font-size:13px;font-weight:700;color:#1b1f2a;
+  text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;font-family:-apple-system,"Hiragino Sans",sans-serif}
+.leaflet-control-attribution{font-size:11px}
 .grid{stroke:var(--grid)}
 .park{fill:var(--park)}
 .rail{stroke:var(--rail);stroke-dasharray:none}
@@ -153,7 +166,7 @@ textarea{min-height:70px;resize:vertical}
 <body>
 <header>
   <div class="top">
-    <h1>ラーメン巡り<small>行った店にチェックを</small></h1>
+    <h1>ラーメン巡り<small>行った店にチェックを　ver.3 地図版</small></h1>
     <div class="stamp" id="stamp"><span>制覇</span><b id="cnt">0/0</b></div>
   </div>
   <div class="slits">
@@ -168,15 +181,13 @@ textarea{min-height:70px;resize:vertical}
 </div>
 <main>
   <section class="view" id="mapView">
-    <svg id="map" xmlns="http://www.w3.org/2000/svg" aria-label="ラーメン店の地図"></svg>
+    <div id="map" aria-label="ラーメン店の地図"></div>
     <div class="ctrls">
       <button id="zIn" aria-label="拡大">＋</button>
       <button id="zOut" aria-label="縮小">−</button>
       <button id="zFit" aria-label="全店を表示">⤢</button>
       <button id="zMe" aria-label="現在地">📍</button>
     </div>
-    <div class="scale"><i id="sbar"></i><span id="stxt"></span></div>
-    <div class="note">簡易マップ</div>
     <div class="pick" id="pick" hidden><span>お店の位置をタップ</span><button id="pickCancel">やめる</button></div>
   </section>
   <section class="view" id="listView" hidden></section>
@@ -248,74 +259,34 @@ function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clear
 function updateCount(){const n=shops.filter(s=>s.visited).length;$('cnt').textContent=n+'/'+shops.length;
   $('stamp').classList.toggle('full',shops.length>0&&n===shops.length)}
 
-/* ---------- 地図 ---------- */
-const svg=$('map');let vb={x:-1000,y:-1000,w:2000,h:2000};
-const rect=()=>svg.getBoundingClientRect();
-function ratio(){const r=rect();return r.width?r.height/r.width:1.5}
-function fit(){
-  const pts=shops.filter(hasPos).map(s=>toXY(s.lat,s.lng));if(!pts.length)pts.push([0,0]);
-  const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);const x1=Math.min(...xs),x2=Math.max(...xs),y1=Math.min(...ys),y2=Math.max(...ys);
-  const ar=ratio();let w=Math.max(x2-x1+700,1200);const h0=y2-y1+900;if(h0>w*ar)w=h0/ar;
-  vb={x:(x1+x2)/2-w/2,y:(y1+y2)/2-w*ar/2,w,h:w*ar};draw();
+/* ---------- 地図（地理院タイル＋Leaflet） ---------- */
+let map=null,layer=null,meMarker=null;
+if(window.L){
+  map=L.map('map',{zoomControl:false}).setView([LAT0,LNG0],15);
+  L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',{maxZoom:18,
+    attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>'}).addTo(map);
+  map.attributionControl.setPosition('bottomleft');
+  L.control.scale({imperial:false,position:'bottomleft'}).addTo(map);
+  layer=L.layerGroup().addTo(map);
+  map.on('click',e=>{if(!picking)return;draft.lat=+e.latlng.lat.toFixed(6);draft.lng=+e.latlng.lng.toFixed(6);draft.posSrc='manual';endPick();openEdit(draft,true)});
+}else{
+  $('map').innerHTML='<div class="empty">地図を読み込めませんでした。<br>通信状況を確認して開き直してください。</div>';
 }
-function draw(){
-  const r=rect();if(!r.width)return;vb.h=vb.w*r.height/r.width;const s=vb.w/r.width;
-  svg.setAttribute('viewBox',vb.x+' '+vb.y+' '+vb.w+' '+vb.h);
-  let h='';const step=vb.w>5000?1000:vb.w>2000?500:250;
-  for(let x=Math.floor(vb.x/step)*step;x<vb.x+vb.w;x+=step)h+=`<line class="grid" x1="${x}" y1="${vb.y}" x2="${x}" y2="${vb.y+vb.h}" stroke-width="${s}"/>`;
-  for(let y=Math.floor(vb.y/step)*step;y<vb.y+vb.h;y+=step)h+=`<line class="grid" x1="${vb.x}" y1="${y}" x2="${vb.x+vb.w}" y2="${y}" stroke-width="${s}"/>`;
-  const [a1,b1]=toXY(35.6880,139.7060),[a2,b2]=toXY(35.6820,139.7150);
-  h+=`<rect class="park" x="${a1}" y="${b1}" width="${a2-a1}" height="${b2-b1}" rx="60"/>`;
-  h+=`<text class="parkt" x="${(a1+a2)/2}" y="${(b1+b2)/2}" text-anchor="middle" font-size="${13*s}">新宿御苑</text>`;
-  h+=`<polyline class="rail" fill="none" stroke-width="${5*s}" stroke-linecap="round" points="${RAIL.map(p=>toXY(p[0],p[1]).join(',')).join(' ')}"/>`;
-  for(const l of LANDMARKS){const[x,y]=toXY(l[1],l[2]);h+=`<circle class="lm" cx="${x}" cy="${y}" r="${4*s}"/><text class="lmt" x="${x+7*s}" y="${y+4*s}" font-size="${12*s}">${l[0]}</text>`}
-  if(me){const[x,y]=toXY(me.lat,me.lng);h+=`<circle class="me" cx="${x}" cy="${y}" r="${8*s}" stroke-width="${3*s}"/>`}
-  const list=shops.filter(hasPos).sort((a,b)=>a.lat<b.lat?1:-1);
-  for(const sh of list){const[x,y]=toXY(sh.lat,sh.lng);
-    h+=`<g class="pin${sh.visited?' v':''}${passes(sh)?'':' dim'}" data-id="${esc(sh.id)}" transform="translate(${x},${y}) scale(${s})">
-      <path class="pinb" d="M0 0C-5-9-15-16-15-27A15 15 0 1 1 15-27C15-16 5-9 0 0Z"/>
-      <text class="pini" y="-22" text-anchor="middle">${sh.visited?'✓':'麺'}</text>
-      <text class="pinl" y="16" text-anchor="middle">${esc(sh.name.length>14?sh.name.slice(0,13)+'…':sh.name)}</text></g>`}
-  svg.innerHTML=h;
-  const target=90*s,nice=[50,100,200,250,500,1000,2000,5000];let m=nice[0];for(const n of nice)if(n<=target)m=n;
-  $('sbar').style.width=(m/s)+'px';$('stxt').textContent=m>=1000?(m/1000)+'km':m+'m';
-}
-function world(cx,cy,base){const r=rect();const b=base||vb;return[b.x+(cx-r.left)*b.w/r.width,b.y+(cy-r.top)*b.w/r.width]}
-function zoomFrom(base,c0,c1,f){const r=rect();const[wx,wy]=world(c0.x,c0.y,base);const w=Math.min(15000,Math.max(200,base.w*f));
-  vb.w=w;vb.x=wx-(c1.x-r.left)*w/r.width;vb.y=wy-(c1.y-r.top)*w/r.width;draw()}
-function zoomCenter(f){const r=rect();const c={x:r.left+r.width/2,y:r.top+r.height/2};zoomFrom({...vb},c,c,f)}
-
-const P=new Map();let g=null;
-const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
-svg.addEventListener('pointerdown',e=>{
-  try{svg.setPointerCapture(e.pointerId)}catch(_){}
-  P.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(P.size===1){const pin=e.target.closest&&e.target.closest('[data-id]');g={sx:e.clientX,sy:e.clientY,vb:{...vb},moved:false,pin:pin?pin.getAttribute('data-id'):null}}
-  else if(P.size===2&&g){const[a,b]=[...P.values()];g.moved=true;g.d0=Math.hypot(a.x-b.x,a.y-b.y)||1;g.c0=mid(a,b);g.vb={...vb}}
-});
-svg.addEventListener('pointermove',e=>{
-  if(!P.has(e.pointerId)||!g)return;P.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(P.size===1){const dx=e.clientX-g.sx,dy=e.clientY-g.sy;if(!g.moved&&Math.hypot(dx,dy)>6)g.moved=true;
-    if(g.moved){const k=g.vb.w/rect().width;vb.x=g.vb.x-dx*k;vb.y=g.vb.y-dy*k;draw()}}
-  else if(P.size===2){const[a,b]=[...P.values()];const d=Math.hypot(a.x-b.x,a.y-b.y)||1;zoomFrom(g.vb,g.c0,mid(a,b),g.d0/d)}
-});
-function pend(e){if(!P.has(e.pointerId))return;P.delete(e.pointerId);
-  if(P.size===0&&g){if(!g.moved)tap(e.clientX,e.clientY,g.pin);g=null}
-  else if(P.size===1&&g){const[a]=[...P.values()];g.sx=a.x;g.sy=a.y;g.vb={...vb}}}
-svg.addEventListener('pointerup',pend);
-svg.addEventListener('pointercancel',e=>{P.delete(e.pointerId);if(!P.size)g=null});
-svg.addEventListener('wheel',e=>{e.preventDefault();const c={x:e.clientX,y:e.clientY};zoomFrom({...vb},c,c,e.deltaY>0?1.15:1/1.15)},{passive:false});
-
-function tap(cx,cy,pin){
-  if(picking){const[x,y]=world(cx,cy);const[lat,lng]=toLL(x,y);draft.lat=lat;draft.lng=lng;draft.posSrc='manual';endPick();openEdit(draft,true);return}
-  if(pin)openSheet(pin);
-}
-$('zIn').onclick=()=>zoomCenter(1/1.4);$('zOut').onclick=()=>zoomCenter(1.4);$('zFit').onclick=fit;
+function pinIcon(sh){const nm=sh.name.length>14?sh.name.slice(0,13)+'…':sh.name;
+  return L.divIcon({className:'',iconSize:[0,0],iconAnchor:[0,0],
+    html:`<div class="mk${sh.visited?' v':''}${passes(sh)?'':' dim'}"><div class="mkb"><span>${sh.visited?'✓':'麺'}</span></div><div class="mkl">${esc(nm)}</div></div>`})}
+function draw(){if(!map)return;map.invalidateSize();layer.clearLayers();
+  for(const sh of shops.filter(hasPos)){L.marker([sh.lat,sh.lng],{icon:pinIcon(sh),zIndexOffset:passes(sh)?1000:0})
+    .on('click',()=>{if(!picking)openSheet(sh.id)}).addTo(layer)}}
+function fit(){if(!map)return;draw();const pts=shops.filter(hasPos).map(s=>[s.lat,s.lng]);
+  if(pts.length>1)map.fitBounds(pts,{padding:[70,70],maxZoom:17});else if(pts.length)map.setView(pts[0],16)}
+$('zIn').onclick=()=>map&&map.zoomIn();$('zOut').onclick=()=>map&&map.zoomOut();$('zFit').onclick=fit;
 $('zMe').onclick=()=>{
-  if(!navigator.geolocation){toast('この環境では現在地を取得できません');return}
+  if(!navigator.geolocation||!map){toast('現在地を取得できません');return}
   toast('現在地を取得中…');
-  navigator.geolocation.getCurrentPosition(p=>{me={lat:p.coords.latitude,lng:p.coords.longitude};const[x,y]=toXY(me.lat,me.lng);
-    vb.x=x-vb.w/2;vb.y=y-vb.h/2;draw()},()=>toast('現在地を取得できませんでした'),{enableHighAccuracy:true,timeout:10000});
+  navigator.geolocation.getCurrentPosition(p=>{const ll=[p.coords.latitude,p.coords.longitude];
+    if(meMarker)meMarker.setLatLng(ll);else meMarker=L.circleMarker(ll,{radius:8,color:'#fff',weight:3,fillColor:'#2f7cf6',fillOpacity:1}).addTo(map);
+    map.setView(ll,16)},()=>toast('現在地を取得できませんでした'),{enableHighAccuracy:true,timeout:10000});
 };
 
 /* ---------- 表示切替・リスト ---------- */
@@ -386,7 +357,7 @@ function readFields(){for(const k in F)draft[k]=$(F[k]).value.trim()}
 $('add').onclick=()=>{closeSheet();openEdit({id:'s'+Date.now(),name:'',address:'',tel:'',url:'',memo:'',visited:false,visitedAt:''},false)};
 $('eCancel').onclick=()=>{$('edit').hidden=true;draft=null};
 $('fPick').onclick=()=>{readFields();$('edit').hidden=true;picking=true;$('pick').hidden=false;
-  if(view!=='map')setView('map');if(hasPos(draft)){const[x,y]=toXY(draft.lat,draft.lng);vb.x=x-vb.w/2;vb.y=y-vb.h/2;draw()}};
+  if(view!=='map')setView('map');if(hasPos(draft)&&map)map.setView([draft.lat,draft.lng],17)};
 function endPick(){picking=false;$('pick').hidden=true}
 $('pickCancel').onclick=()=>{endPick();openEdit(draft,true)};
 $('eSave').onclick=()=>{readFields();if(!draft.name){toast('店名を入れてください');$('fName').focus();return}
