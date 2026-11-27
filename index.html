@@ -4,9 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="ラーメン巡り">
+<meta name="apple-mobile-web-app-title" content="ラーメンMAP">
 <meta name="theme-color" content="#1f2a44">
-<title>ラーメン巡りマップ</title>
+<title>ラーメンMAP</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="apple-touch-icon.png">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <style>
@@ -151,6 +153,35 @@ textarea{min-height:70px;resize:vertical}
 .paste label{margin-top:0}
 .paste textarea{background:var(--surface);min-height:110px}
 .paste button{margin-top:8px;width:100%;border:0;border-radius:10px;padding:11px;background:var(--gold);color:#1b1f2a;font-weight:700;font-size:16px}
+.sec{font-size:14px;color:var(--muted);margin-top:18px;font-weight:700}
+.visits{margin-top:8px;display:flex;flex-direction:column;gap:8px}
+.visit{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid var(--line);background:transparent;border-radius:12px;padding:8px}
+.vph{width:64px;height:64px;border-radius:8px;object-fit:cover;flex:none;background:var(--bg)}
+.vph.none{display:flex;align-items:center;justify-content:center;font-size:26px}
+.vtx{flex:1;min-width:0}.vdate{font-weight:700}
+.vmenu{color:var(--muted);font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vedit{color:var(--muted);font-size:14px;padding-right:4px}
+.vphoto{display:flex;flex-direction:column;gap:8px}
+.vphoto img{width:100%;max-height:280px;object-fit:cover;border-radius:12px}
+.vphoto button{border:1px dashed var(--muted);background:transparent;border-radius:12px;padding:12px;font-size:16px}
+.btns .dt{color:var(--chili);flex:.7}
+input[type=date]{min-height:46px;-webkit-appearance:none;appearance:none;display:block}
+.th{width:64px;height:64px;object-fit:cover;border-radius:8px;margin:10px 10px 10px 0;flex:none;align-self:center;background:var(--bg)}
+.pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pt{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--bg)}
+.pt img{width:100%;height:100%;object-fit:cover;display:block}
+.px{position:absolute;top:4px;right:4px;width:30px;height:30px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:18px;line-height:1}
+.padd{aspect-ratio:1;border:1.5px dashed var(--muted);border-radius:10px;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:26px;gap:2px}
+.padd span{font-size:13px;color:var(--muted)}
+.vpw{position:relative;flex:none}
+.vpn{position:absolute;right:3px;bottom:3px;background:rgba(0,0,0,.65);color:#fff;font-size:12px;border-radius:8px;padding:0 6px}
+.viewer{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+.viewer[hidden]{display:none}
+.viewer img{max-width:100%;max-height:100%;object-fit:contain}
+.chip.exp{margin-left:auto;color:var(--text)}
+.pmsg{color:var(--nori);font-weight:700;font-size:15px;margin-top:8px}
+.pmsg:empty{display:none}
+#mapView{z-index:0}
 .hint{font-size:13px;color:var(--muted);margin-top:6px}
 .btns{display:flex;gap:8px;margin-top:18px}
 .btns button{flex:1;border-radius:12px;padding:12px;font-size:16px;border:1px solid var(--line);background:transparent}
@@ -166,7 +197,7 @@ textarea{min-height:70px;resize:vertical}
 <body>
 <header>
   <div class="top">
-    <h1>ラーメン巡り<small>行った店にチェックを　ver.3 地図版</small></h1>
+    <h1>ラーメンMAP<small>行った店にチェックを　ver.9</small></h1>
     <div class="stamp" id="stamp"><span>制覇</span><b id="cnt">0/0</b></div>
   </div>
   <div class="slits">
@@ -178,6 +209,7 @@ textarea{min-height:70px;resize:vertical}
   <button class="chip" data-f="all" aria-pressed="true">すべて</button>
   <button class="chip" data-f="todo" aria-pressed="false">まだ行ってない</button>
   <button class="chip" data-f="done" aria-pressed="false">行った</button>
+  <button class="chip exp" id="expBtn">📋 一覧を出力</button>
 </div>
 <main>
   <section class="view" id="mapView">
@@ -204,6 +236,7 @@ textarea{min-height:70px;resize:vertical}
       <label for="fPaste">コピーした店情報を貼り付け</label>
       <textarea id="fPaste" placeholder="店名&#10;電話番号&#10;住所&#10;URL"></textarea>
       <button id="fParse">読み取る</button>
+      <div class="pmsg" id="pasteMsg" aria-live="polite"></div>
       <div class="hint">店名・電話・住所・URLの順でなくても大丈夫です。空行で区切れば何店でもまとめて追加できます。</div>
     </div>
     <label for="fName">店名</label><input id="fName" autocomplete="off">
@@ -218,6 +251,27 @@ textarea{min-height:70px;resize:vertical}
   </div>
 </div>
 
+<div class="modal" id="visitM" hidden>
+  <div class="card">
+    <h3 id="vTitle">行った記録</h3>
+    <label for="vDate">行った日</label><input id="vDate" type="date">
+    <label for="vMenu">食べたメニュー</label><input id="vMenu" placeholder="例：特製醤油らぁめん" autocomplete="off">
+    <label>写真 <span id="vCount"></span></label>
+    <div class="pgrid" id="vGrid"></div>
+    <input id="vFile" type="file" accept="image/*" multiple hidden>
+    <div class="btns"><button id="vDel" class="dt">削除</button><button id="vCancel">キャンセル</button><button class="pri" id="vSave">保存</button></div>
+  </div>
+</div>
+
+<div class="modal" id="expM" hidden>
+  <div class="card">
+    <h3 id="expTitle">登録店の一覧</h3>
+    <textarea id="expText" readonly style="min-height:280px"></textarea>
+    <div class="hint">この文章を「お店を追加」の貼り付け欄に入れると、位置や行った記録ごと登録し直せます（写真は含みません）。</div>
+    <div class="btns"><button id="expClose">閉じる</button><button id="expShare">共有</button><button class="pri" id="expCopy">コピー</button></div>
+  </div>
+</div>
+
 <div class="modal" id="confirm" hidden>
   <div class="card">
     <h3 id="cMsg"></h3>
@@ -225,16 +279,13 @@ textarea{min-height:70px;resize:vertical}
   </div>
 </div>
 
+<div class="viewer" id="viewer" hidden><img id="viewImg" alt="写真"></div>
 <div class="toast" id="toast"></div>
 
 <script>
 (function(){
-const KEY='ramen-map-v1';
-const DEFAULTS=[
- {id:'s1',name:'麺屋 翔 本店',tel:'03-3364-5787',address:'東京都新宿区西新宿7-22-34',url:'https://tabelog.com/tokyo/A1304/A130401/13040181/',lat:35.6969,lng:139.6976,visited:false,visitedAt:'',memo:''},
- {id:'s2',name:'SOBA HOUSE 金色不如帰 新宿御苑本店',tel:'03-5315-4733',address:'東京都新宿区新宿2-4-1 第22宮廷マンション 1F',url:'https://tabelog.com/tokyo/A1304/A130402/13222172/',lat:35.6884,lng:139.7097,visited:false,visitedAt:'',memo:''},
- {id:'s3',name:'風雲児 新宿本店',tel:'03-6413-8480',address:'東京都渋谷区代々木2-14-3 北斗第一ビルB1F',url:'https://tabelog.com/tokyo/A1304/A130401/13044091/',lat:35.6858,lng:139.6990,visited:false,visitedAt:'',memo:''}
-];
+const KEY='ramen-map-v3';
+const DEFAULTS=[];
 const LANDMARKS=[['新宿駅',35.6896,139.7006],['都庁',35.6896,139.6917],['西武新宿駅',35.6960,139.7000],['新宿三丁目駅',35.6907,139.7049],['新宿御苑前駅',35.6874,139.7108],['大久保駅',35.7010,139.6973],['西新宿駅',35.6944,139.6929],['代々木駅',35.6831,139.7020]];
 const RAIL=[[35.7060,139.6990],[35.7010,139.6973],[35.6960,139.6992],[35.6896,139.7006],[35.6831,139.7020],[35.6760,139.7025]];
 const LAT0=35.6905,LNG0=139.7020,MX=90400,MY=111000;
@@ -247,8 +298,31 @@ const hasPos=s=>typeof s.lat==='number'&&typeof s.lng==='number';
 let shops=load(), filter='all', cur=null, me=null, picking=false, draft=null;
 function load(){let a=null;try{const s=localStorage.getItem(KEY);if(s){const p=JSON.parse(s);if(Array.isArray(p))a=p}}catch(e){}
   if(!a)a=DEFAULTS.map(x=>({...x}));
-  try{if(+(localStorage.getItem(KEY+'-seed')||1)<2){if(!a.some(x=>x.id==='s3'))a.push({...DEFAULTS[2]});localStorage.setItem(KEY+'-seed','2');localStorage.setItem(KEY,JSON.stringify(a))}}catch(e){}
-  return a}
+  a.forEach(migrate);return a}
+function todayISO(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function fmt(iso){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||'');return m?m[1]+'/'+(+m[2])+'/'+(+m[3]):(iso||'')}
+function sync(s){s.visits=s.visits||[];s.visits.sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0);
+  s.visited=s.visits.length>0;s.visitedAt=s.visited?fmt(s.visits[0].date):''}
+function migrate(s){if(!Array.isArray(s.visits)){s.visits=[];
+  if(s.visited){const p=String(s.visitedAt||'').split('/');const iso=p.length===3?p[0]+'-'+p[1].padStart(2,'0')+'-'+p[2].padStart(2,'0'):todayISO();
+    s.visits.push({id:'v'+Math.random().toString(36).slice(2),date:iso,menu:'',photos:[]})}}
+  s.visits.forEach(v=>{if(!Array.isArray(v.photos))v.photos=v.photo?[v.photo]:[];delete v.photo});sync(s)}
+/* 写真はIndexedDBに保存 */
+const idb=new Promise((res,rej)=>{try{const r=indexedDB.open('ramen-photos',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');
+  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});idb.catch(()=>{});
+function idbReq(mode,fn){return idb.then(db=>new Promise((res,rej)=>{const t=db.transaction('p',mode);const r=fn(t.objectStore('p'));
+  t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error)}))}
+const putPhoto=(id,blob)=>idbReq('readwrite',st=>st.put(blob,id));
+const delPhoto=id=>idbReq('readwrite',st=>st.delete(id)).catch(()=>{});
+const urlCache=new Map();
+async function photoURL(id){if(!id)return null;if(urlCache.has(id))return urlCache.get(id);
+  try{const b=await idbReq('readonly',st=>st.get(id));if(!b)return null;const u=URL.createObjectURL(b);urlCache.set(id,u);return u}catch(e){return null}}
+function hydrate(root){root.querySelectorAll('img[data-photo]').forEach(img=>photoURL(img.dataset.photo).then(u=>{if(u)img.src=u}))}
+async function shrink(file){const url=URL.createObjectURL(file);
+  try{const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=url});
+    const M=1280,k=Math.min(1,M/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement('canvas');
+    c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    return await new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('toBlob')),'image/jpeg',0.82))}finally{URL.revokeObjectURL(url)}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(shops))}catch(e){}}
 const get=id=>shops.find(s=>s.id===id);
 const passes=s=>filter==='all'||(filter==='done'?s.visited:!s.visited);
@@ -302,12 +376,13 @@ function renderList(){
   const items=shops.filter(passes);
   if(!items.length){$('listView').innerHTML=`<div class="empty">${filter==='done'?'まだチェックしたお店はありません。<br>行ったらチェックを付けましょう。':filter==='todo'?'全店制覇！次のお店を追加しましょう。':'「＋ お店を追加」から登録できます。'}</div>`;return}
   $('listView').innerHTML=items.map(s=>`<div class="item${s.visited?' v':''}">
-    <button class="chk" data-act="toggle" data-id="${esc(s.id)}" aria-label="${s.visited?'チェックを外す':'行ったにする'}"><span>✓</span></button>
+    <button class="chk" data-act="toggle" data-id="${esc(s.id)}" aria-label="${s.visited?'記録を見る':'行ったにする'}"><span>✓</span></button>
     <button class="info" data-act="open" data-id="${esc(s.id)}">
       <div class="nm">${esc(s.name)}</div><div class="ad">${esc(s.address)}</div>
-      ${s.visited?`<div class="vd">✓ 行った ${esc(s.visitedAt)}</div>`:''}
+      ${s.visited?`<div class="vd">✓ 行った ${esc(s.visitedAt)}${s.visits.length>1?'（'+s.visits.length+'回）':''}</div>`:''}
       ${hasPos(s)?'':'<div class="nopos">地図の位置が未設定</div>'}
-    </button></div>`).join('');
+    </button>${(()=>{const v=(s.visits||[]).find(x=>(x.photos||[]).length);return v?`<img class="th" data-photo="${esc(v.photos[0])}" alt="">`:''})()}</div>`).join('');
+  hydrate($('listView'));
 }
 function refresh(){updateCount();if(view==='map')draw();else renderList();if(cur&&$('sheet').classList.contains('open'))openSheet(cur)}
 
@@ -324,12 +399,15 @@ function openSheet(id){const s=get(id);if(!s)return;cur=id;
       <a class="${s.url?'':'off'}" href="${esc(s.url||'#')}" target="_blank" rel="noopener"><span class="ic">🍜</span>お店情報</a>
       <a href="${line}" target="_blank" rel="noopener"><span class="ic">💬</span>LINE</a>
     </div>
-    <button class="big${s.visited?' v':''}" data-act="toggle" data-id="${esc(s.id)}">${s.visited?'✓ 行った（'+esc(s.visitedAt)+'）':'行った！'}</button>
+    <button class="big" data-act="visit" data-id="${esc(s.id)}">${s.visited?'＋ また行った！を記録':'行った！を記録'}</button>
+    ${(s.visits||[]).length?`<div class="sec">行った記録（${s.visits.length}回）</div><div class="visits">${s.visits.map(v=>`<button class="visit" data-act="visit" data-id="${esc(s.id)}" data-v="${esc(v.id)}">
+      ${(v.photos||[]).length?`<div class="vpw"><img class="vph" data-photo="${esc(v.photos[0])}" alt="">${v.photos.length>1?`<span class="vpn">${v.photos.length}枚</span>`:''}</div>`:'<div class="vph none">🍜</div>'}
+      <div class="vtx"><div class="vdate">${esc(fmt(v.date))}</div><div class="vmenu">${esc(v.menu||'メニュー未記入')}</div></div><span class="vedit">編集</span></button>`).join('')}</div>`:''}
     ${s.memo?`<div class="memo">${esc(s.memo)}</div>`:''}
     ${hasPos(s)&&s.posSrc!=='est'?'':`<button class="big" style="margin-top:10px;background:var(--noren);color:var(--noren-ink)" data-act="setpos" data-id="${esc(s.id)}">📍 ${hasPos(s)?'地図で位置を微調整':'地図で位置を設定'}</button>`}
     ${s.posSrc==='est'?'<div class="hint">位置は住所から推定しています（丁目単位）</div>':''}
     <div class="row"><button data-act="edit" data-id="${esc(s.id)}">編集</button><button class="danger" data-act="del" data-id="${esc(s.id)}">削除</button></div>`;
-  $('sheet').classList.add('open');$('back').classList.add('on');
+  hydrate($('sheetBody'));$('sheet').classList.add('open');$('back').classList.add('on');
 }
 function closeSheet(){$('sheet').classList.remove('open');$('back').classList.remove('on');cur=null}
 $('back').onclick=closeSheet;
@@ -337,18 +415,71 @@ $('back').onclick=closeSheet;
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const id=b.dataset.id,s=get(id);if(!s)return;
   const a=b.dataset.act;
   if(a==='open')openSheet(id);
-  else if(a==='toggle'){s.visited=!s.visited;s.visitedAt=s.visited?today():'';save();refresh();toast(s.visited?'行った！ 🍜':'チェックを外しました')}
+  else if(a==='toggle'){if(s.visited)openSheet(id);else{s.visits=s.visits||[];s.visits.push({id:'v'+Date.now(),date:todayISO(),menu:'',photos:[]});sync(s);save();refresh();toast('行った！ 🍜 写真やメニューは詳細から')}}
+  else if(a==='visit')openVisit(s,b.dataset.v||null);
   else if(a==='edit'){closeSheet();openEdit({...s},false)}
   else if(a==='setpos'){closeSheet();openEdit({...s},false);$('fPick').click()}
   else if(a==='del'){$('cMsg').textContent='「'+s.name+'」を削除しますか？';$('confirm').hidden=false;
-    $('cYes').onclick=()=>{shops=shops.filter(x=>x.id!==id);save();$('confirm').hidden=true;closeSheet();refresh();toast('削除しました')}}
+    $('cYes').onclick=()=>{(s.visits||[]).forEach(v=>(v.photos||[]).forEach(delPhoto));shops=shops.filter(x=>x.id!==id);save();$('confirm').hidden=true;closeSheet();refresh();toast('削除しました')}}
 });
 $('cNo').onclick=()=>$('confirm').hidden=true;
+
+/* ---------- 行った記録（日付・メニュー・写真5枚まで） ---------- */
+const MAXP=5;let vd=null;
+function openVisit(s,vid){const v=vid?(s.visits||[]).find(x=>x.id===vid):null;
+  const base=v?{...v,photos:[...(v.photos||[])]}:{id:'v'+Date.now(),date:todayISO(),menu:'',photos:[]};
+  vd={sid:s.id,v:base,items:base.photos.map(pid=>({pid})),removed:[]};
+  $('vTitle').textContent=s.name;$('vDate').value=base.date;$('vMenu').value=base.menu||'';$('vDel').hidden=!v;
+  renderVPhotos();$('visitM').hidden=false}
+function renderVPhotos(){const box=$('vGrid');
+  box.innerHTML=vd.items.map((it,i)=>`<div class="pt"><img data-i="${i}" alt="写真${i+1}"><button class="px" type="button" data-rm="${i}" aria-label="写真を外す">×</button></div>`).join('')
+    +(vd.items.length<MAXP?`<button class="padd" type="button">📷<span>追加</span></button>`:'');
+  vd.items.forEach((it,i)=>{const img=box.querySelector(`img[data-i="${i}"]`);
+    if(it.blob){if(!it.url)it.url=URL.createObjectURL(it.blob);img.src=it.url}else photoURL(it.pid).then(u=>{if(u)img.src=u})});
+  $('vCount').textContent='（'+vd.items.length+'/'+MAXP+'枚）'}
+$('vGrid').onclick=e=>{const rm=e.target.closest('[data-rm]');
+  if(rm){const it=vd.items.splice(+rm.dataset.rm,1)[0];if(it.pid)vd.removed.push(it.pid);if(it.url)URL.revokeObjectURL(it.url);renderVPhotos();return}
+  if(e.target.closest('.padd')){$('vFile').click();return}
+  if(e.target.tagName==='IMG'&&e.target.src){$('viewImg').src=e.target.src;$('viewer').hidden=false}};
+$('viewer').onclick=()=>{$('viewer').hidden=true;$('viewImg').removeAttribute('src')};
+$('vFile').onchange=async e=>{const files=[...e.target.files];e.target.value='';if(!vd||!files.length)return;
+  const room=MAXP-vd.items.length;if(files.length>room)toast('写真は'+MAXP+'枚までです');
+  for(const f of files.slice(0,room)){try{vd.items.push({blob:await shrink(f)})}catch(err){toast('読み込めない写真がありました')}}
+  renderVPhotos()};
+function closeVisit(){if(vd)vd.items.forEach(it=>it.url&&URL.revokeObjectURL(it.url));$('visitM').hidden=true;vd=null}
+$('vCancel').onclick=closeVisit;
+$('vSave').onclick=async()=>{const s=get(vd.sid);if(!s)return closeVisit();const v=vd.v;
+  v.date=$('vDate').value||todayISO();v.menu=$('vMenu').value.trim();
+  const ids=[];
+  try{let n=0;for(const it of vd.items){if(it.pid)ids.push(it.pid);else{const pid='p'+Date.now()+'-'+(n++);await putPhoto(pid,it.blob);ids.push(pid)}}}
+  catch(e){toast('写真を保存できませんでした');return}
+  vd.removed.forEach(delPhoto);v.photos=ids;delete v.photo;
+  s.visits=s.visits||[];const k=s.visits.findIndex(x=>x.id===v.id);if(k>=0)s.visits[k]=v;else s.visits.push(v);
+  sync(s);save();closeVisit();refresh();toast('記録しました 🍜')};
+$('vDel').onclick=()=>{$('cMsg').textContent='この記録を削除しますか？（写真も消えます）';$('confirm').hidden=false;
+  $('cYes').onclick=()=>{const s=get(vd.sid);if(s){const o=s.visits.find(x=>x.id===vd.v.id);if(o)(o.photos||[]).forEach(delPhoto);
+    s.visits=s.visits.filter(x=>x.id!==vd.v.id);sync(s);save()}
+    $('confirm').hidden=true;closeVisit();refresh();toast('記録を削除しました')}};
+
+/* ---------- 一覧の出力 ---------- */
+function exportText(list){return list.map(s=>{const L=[s.name];if(s.tel)L.push(s.tel);if(s.address)L.push(s.address);
+  if(hasPos(s)&&s.posSrc!=='est')L.push(s.lat+', '+s.lng);
+  (s.visits||[]).slice().reverse().forEach(v=>L.push('✓ '+fmt(v.date)+(v.menu?' '+v.menu:'')));
+  if(s.memo)L.push(...s.memo.split('\n').map(x=>x.trim()).filter(Boolean));
+  if(s.url)L.push(s.url);return L.join('\n')}).join('\n\n')}
+$('expBtn').onclick=()=>{const list=shops.filter(passes);if(!list.length){toast('出力するお店がありません');return}
+  $('expTitle').textContent=(filter==='all'?'登録店':filter==='done'?'行った店':'まだ行ってない店')+'の一覧（'+list.length+'店）';
+  $('expText').value=exportText(list);$('expShare').hidden=!navigator.share;$('expM').hidden=false};
+$('expClose').onclick=()=>$('expM').hidden=true;
+$('expCopy').onclick=async()=>{const t=$('expText').value;
+  try{await navigator.clipboard.writeText(t)}catch(e){const ta=$('expText');ta.removeAttribute('readonly');ta.select();document.execCommand('copy');ta.setAttribute('readonly','');ta.blur()}
+  toast('コピーしました')};
+$('expShare').onclick=()=>navigator.share({title:'ラーメンMAP',text:$('expText').value}).catch(()=>{});
 
 /* ---------- 追加・編集 ---------- */
 const F={name:'fName',address:'fAddr',tel:'fTel',url:'fUrl',memo:'fMemo'};
 function openEdit(d,keepFields){draft=d;
-  const isNew=!get(d.id);$('editTitle').textContent=isNew?'お店を追加':'お店を編集';$('pasteBox').hidden=!isNew;if(!keepFields)$('fPaste').value='';
+  const isNew=!get(d.id);$('editTitle').textContent=isNew?'お店を追加':'お店を編集';$('pasteBox').hidden=!isNew;if(!keepFields){$('fPaste').value='';$('pasteMsg').textContent=''}
   if(!keepFields)for(const k in F)$(F[k]).value=d[k]||'';
   $('fPos').textContent=posText(d);$('fCoord').value='';
   $('edit').hidden=false;
@@ -365,7 +496,7 @@ $('eSave').onclick=()=>{readFields();if(!draft.name){toast('店名を入れて�
   if(cv&&!pc){toast('座標を読み取れませんでした');return}
   if(pc){draft.lat=pc.lat;draft.lng=pc.lng;draft.posSrc='manual'}
   else if(!hasPos(draft)||draft.posSrc==='est'){const p=est(draft.address);if(p){draft.lat=p.lat;draft.lng=p.lng;draft.posSrc='est'}}
-  const i=shops.findIndex(s=>s.id===draft.id);if(i>=0)shops[i]=draft;else shops.push(draft);
+  sync(draft);const i=shops.findIndex(s=>s.id===draft.id);if(i>=0)shops[i]=draft;else shops.push(draft);
   save();$('edit').hidden=true;const s=draft;draft=null;refresh();
   locate(s).then(ok=>{if(ok){save();refresh();toast('位置を住所から取得しました')}});
   toast(hasPos(s)?'保存しました':'保存しました（位置未設定のため地図には出ません）');
@@ -408,8 +539,10 @@ function parseShops(text){
   const recs=[];let cur=[];const flush=()=>{if(cur.length)recs.push(cur);cur=[]};
   for(const raw of text.replace(/\r/g,'').split('\n')){const l=raw.trim();if(!l){flush();continue}cur.push(l);if(/^https?:\/\//i.test(l))flush()}
   flush();
-  return recs.map(lines=>{const o={name:'',tel:'',address:'',url:'',memo:''};const rest=[];
-    for(const l of lines){const h=z2h(l);const pc=parseCoord(l);if(pc&&!hasPos(o)){o.lat=pc.lat;o.lng=pc.lng;o.posSrc='manual';continue}
+  return recs.map(lines=>{const o={name:'',tel:'',address:'',url:'',memo:'',visits:[]};const rest=[];
+    for(const l of lines){const vm=/^[✓✔]\s*(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})\s*(.*)$/.exec(l);
+      if(vm){o.visits.push({id:'v'+Math.random().toString(36).slice(2),date:vm[1]+'-'+vm[2].padStart(2,'0')+'-'+vm[3].padStart(2,'0'),menu:vm[4].trim(),photos:[]});continue}
+      const h=z2h(l);const pc=parseCoord(l);if(pc&&!hasPos(o)){o.lat=pc.lat;o.lng=pc.lng;o.posSrc='manual';continue}
       if(!o.url&&/^https?:\/\/\S+$/i.test(l))o.url=l;
       else if(!o.tel&&/^(TEL|電話)?[:：\s]*\+?[0-9][0-9()\-\s]{8,}$/i.test(h))o.tel=h.replace(/^(TEL|電話)?[:：\s]*/i,'').trim();
       else if(!o.address&&/^(〒?\s*\d{3}-?\d{4}\s*)?(東京都|北海道|京都府|大阪府|.{2,3}県)/.test(h))o.address=l.replace(/^〒?\s*[0-9０-９]{3}[-－]?[0-9０-９]{4}\s*/,'');
@@ -419,11 +552,14 @@ function parseShops(text){
 function doParse(){const list=parseShops($('fPaste').value);if(!$('fPaste').value.trim())return;
   if(!list.length){toast('読み取れませんでした。店名の行を入れてください');return}
   const exists=n=>shops.some(s=>s.name===n);
-  if(list.length===1){const o=list[0];for(const k in F)$(F[k]).value=o[k]||'';$('fPaste').value='';
+  if(list.length===1){const o=list[0];for(const k in F)$(F[k]).value=o[k]||'';
+    const got=[['name','店名'],['tel','電話'],['address','住所'],['url','URL']].filter(x=>o[x[0]]).map(x=>x[1]).join('・');
+    draft.visits=o.visits;
+    $('pasteMsg').textContent='✓ '+got+(o.visits.length?'・行った記録'+o.visits.length+'件':'')+' を読み取って下の欄に入れました';
     if(hasPos(o)){draft.lat=o.lat;draft.lng=o.lng;draft.posSrc=o.posSrc}$('fPos').textContent=posText(draft);geoDraft();
     toast(exists(o.name)?'このお店はすでに登録されています':hasPos(o)?'読み取りました。保存してください':'読み取りました。位置を指定して保存');return}
   const fresh=list.filter(o=>!exists(o.name));
-  fresh.forEach((o,i)=>shops.push({id:'s'+Date.now()+'-'+i,...o,visited:false,visitedAt:''}));
+  fresh.forEach((o,i)=>{const n={id:'s'+Date.now()+'-'+i,...o};sync(n);shops.push(n)});
   save();$('edit').hidden=true;draft=null;setView('list');refresh();
   const skip=list.length-fresh.length;
   const np=fresh.filter(o=>!hasPos(o)).length;
