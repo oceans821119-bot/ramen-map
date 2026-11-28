@@ -179,6 +179,17 @@ input[type=date]{min-height:46px;-webkit-appearance:none;appearance:none;display
 .viewer[hidden]{display:none}
 .viewer img{max-width:100%;max-height:100%;object-fit:contain}
 .chip.exp{margin-left:auto;color:var(--text)}
+.sortbar{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.seg2{display:flex;flex:1;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg2 button{flex:1;border:0;background:transparent;border-radius:8px;padding:7px 4px;font-size:15px;color:var(--muted)}
+.seg2 button[aria-pressed="true"]{background:var(--noren);color:var(--noren-ink);font-weight:700}
+.rbtn{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 12px;font-size:15px;white-space:nowrap}
+.rbtn.on{background:var(--gold);border-color:var(--gold);color:#1b1f2a;font-weight:700}
+.mv{display:flex;flex-direction:column;justify-content:center;gap:6px;padding:8px 10px 8px 0;flex:none}
+.mv button{width:44px;height:36px;border:1px solid var(--line);background:var(--bg);border-radius:8px;font-size:15px}
+.mv button:disabled{opacity:.3}
+.item.moved{animation:mvflash .6s ease}
+@keyframes mvflash{from{box-shadow:0 0 0 3px var(--gold)}to{box-shadow:0 0 0 0 transparent}}
 .pmsg{color:var(--nori);font-weight:700;font-size:15px;margin-top:8px}
 .pmsg:empty{display:none}
 #mapView{z-index:0}
@@ -197,7 +208,7 @@ input[type=date]{min-height:46px;-webkit-appearance:none;appearance:none;display
 <body>
 <header>
   <div class="top">
-    <h1>ラーメンMAP<small>行った店にチェックを　ver.10</small></h1>
+    <h1>ラーメンMAP<small>行った店にチェックを　ver.11</small></h1>
     <div class="stamp" id="stamp"><span>制覇</span><b id="cnt">0/0</b></div>
   </div>
   <div class="slits">
@@ -372,18 +383,38 @@ $('tabMap').onclick=()=>setView('map');$('tabList').onclick=()=>setView('list');
 document.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{filter=b.dataset.f;
   document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c===b));refresh()});
 
+let sortMode='recent',reorder=false,lastMoved=null;
+try{sortMode=localStorage.getItem(KEY+'-sort')||'recent'}catch(e){}
+function sortedList(){const list=shops.filter(passes);if(sortMode==='manual')return list;
+  const idx=new Map(shops.map((s,i)=>[s.id,i]));
+  return list.slice().sort((a,b)=>{const da=a.visited?a.visits[0].date:'',db=b.visited?b.visits[0].date:'';
+    if(da!==db)return da<db?1:-1;return idx.get(a.id)-idx.get(b.id)})}
+function move(id,dir){const vis=sortedList();const i=vis.findIndex(s=>s.id===id),t=vis[i+dir];if(i<0||!t)return;
+  const a=shops.findIndex(s=>s.id===id),b=shops.findIndex(s=>s.id===t.id);[shops[a],shops[b]]=[shops[b],shops[a]];
+  lastMoved=id;save();renderList()}
 function renderList(){
-  const items=shops.filter(passes);
-  if(!items.length){$('listView').innerHTML=`<div class="empty">${filter==='done'?'まだチェックしたお店はありません。<br>行ったらチェックを付けましょう。':filter==='todo'?'全店制覇！次のお店を追加しましょう。':'「＋ お店を追加」から登録できます。'}</div>`;return}
-  $('listView').innerHTML=items.map(s=>`<div class="item${s.visited?' v':''}">
+  const items=sortedList();
+  const bar=`<div class="sortbar"><div class="seg2">
+      <button data-sort="recent" aria-pressed="${sortMode==='recent'}">最近行った順</button>
+      <button data-sort="manual" aria-pressed="${sortMode==='manual'}">手動</button></div>
+    <button class="rbtn${reorder?' on':''}" id="reorderBtn">${reorder?'完了':'↕ 並べ替え'}</button></div>`;
+  if(!items.length){$('listView').innerHTML=bar+`<div class="empty">${filter==='done'?'まだチェックしたお店はありません。<br>行ったらチェックを付けましょう。':filter==='todo'?'全店制覇！次のお店を追加しましょう。':'「＋ お店を追加」から登録できます。'}</div>`;return}
+  $('listView').innerHTML=bar+items.map((s,k)=>`<div class="item${s.visited?' v':''}${lastMoved===s.id?' moved':''}">
     <button class="chk" data-act="toggle" data-id="${esc(s.id)}" aria-label="${s.visited?'記録を見る':'行ったにする'}"><span>✓</span></button>
     <button class="info" data-act="open" data-id="${esc(s.id)}">
       <div class="nm">${esc(s.name)}</div><div class="ad">${esc(s.address)}</div>
       ${s.visited?`<div class="vd">✓ 行った ${esc(s.visitedAt)}${s.visits.length>1?'（'+s.visits.length+'回）':''}</div>`:''}
       ${hasPos(s)?'':'<div class="nopos">地図の位置が未設定</div>'}
-    </button>${(()=>{const v=(s.visits||[]).find(x=>(x.photos||[]).length);return v?`<img class="th" data-photo="${esc(v.photos[0])}" alt="">`:''})()}</div>`).join('');
-  hydrate($('listView'));
+    </button>${reorder?`<div class="mv"><button data-act="mv" data-dir="-1" data-id="${esc(s.id)}" aria-label="上へ"${k===0?' disabled':''}>▲</button><button data-act="mv" data-dir="1" data-id="${esc(s.id)}" aria-label="下へ"${k===items.length-1?' disabled':''}>▼</button></div>`
+      :(()=>{const v=(s.visits||[]).find(x=>(x.photos||[]).length);return v?`<img class="th" data-photo="${esc(v.photos[0])}" alt="">`:''})()}</div>`).join('');
+  hydrate($('listView'));lastMoved=null;
 }
+$('listView').addEventListener('click',e=>{
+  const sb=e.target.closest('[data-sort]');
+  if(sb){sortMode=sb.dataset.sort;if(sortMode==='recent')reorder=false;try{localStorage.setItem(KEY+'-sort',sortMode)}catch(_){}renderList();return}
+  if(e.target.closest('#reorderBtn')){reorder=!reorder;if(reorder&&sortMode!=='manual'){sortMode='manual';try{localStorage.setItem(KEY+'-sort','manual')}catch(_){}
+    toast('手動の並び順に切り替えました')}renderList()}
+});
 function refresh(){updateCount();if(view==='map')draw();else renderList();if(cur&&$('sheet').classList.contains('open'))openSheet(cur)}
 
 /* ---------- 詳細シート ---------- */
@@ -417,6 +448,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   if(a==='open')openSheet(id);
   else if(a==='toggle'){if(s.visited)openSheet(id);else{s.visits=s.visits||[];s.visits.push({id:'v'+Date.now(),date:todayISO(),menu:'',photos:[]});sync(s);save();refresh();toast('行った！ 🍜 写真やメニューは詳細から')}}
   else if(a==='visit')openVisit(s,b.dataset.v||null);
+  else if(a==='mv')move(id,+b.dataset.dir);
   else if(a==='edit'){closeSheet();openEdit({...s},false)}
   else if(a==='setpos'){closeSheet();openEdit({...s},false);$('fPick').click()}
   else if(a==='del'){$('cMsg').textContent='「'+s.name+'」を削除しますか？';$('confirm').hidden=false;
@@ -467,7 +499,7 @@ function exportText(list){return list.map(s=>{const L=[s.name];if(s.tel)L.push(s
   (s.visits||[]).slice().reverse().forEach(v=>L.push('✓ '+fmt(v.date)+(v.menu?' '+v.menu:'')));
   if(s.memo)L.push(...s.memo.split('\n').map(x=>x.trim()).filter(Boolean));
   if(s.url)L.push(s.url);return L.join('\n')}).join('\n\n')}
-$('expBtn').onclick=()=>{const list=shops.filter(passes);if(!list.length){toast('出力するお店がありません');return}
+$('expBtn').onclick=()=>{const list=sortedList();if(!list.length){toast('出力するお店がありません');return}
   $('expTitle').textContent=(filter==='all'?'登録店':filter==='done'?'行った店':'まだ行ってない店')+'の一覧（'+list.length+'店）';
   $('expText').value=exportText(list);$('expShare').hidden=!navigator.share;$('expM').hidden=false};
 $('expClose').onclick=()=>$('expM').hidden=true;
